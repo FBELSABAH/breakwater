@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Breakwater · Query replay</title>
+<style>
+  :root { color-scheme: light; --ink:#132b28; --muted:#536860; --paper:#f5f5ed; --line:#ced8cd; --green:#28634c; --orange:#ae471d; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace; }
+  * { box-sizing:border-box; }
+  body { margin:0; color:var(--ink); background:var(--paper); font-family:"Instrument Sans","Avenir Next",system-ui,sans-serif; }
+  header { background:#112d28; color:#edf5e4; }
+  .bar,main { max-width:1120px; margin:auto; padding-inline:clamp(16px,4vw,52px); }
+  .bar { height:62px; display:flex; align-items:center; justify-content:space-between; gap:20px; }
+  .brand { display:flex; align-items:center; gap:12px; font-weight:750; letter-spacing:.14em; font-size:14px; }
+  .mark { display:flex; align-items:flex-end; gap:3px; height:17px; }
+  .mark i { display:block; background:#ace2ac; width:5px; height:8px; transform:skew(-17deg); }
+  .mark i:nth-child(2) { height:13px; } .mark i:nth-child(3) { height:17px; }
+  .bar a { color:inherit; text-underline-offset:4px; font-size:13px; }
+  main { padding-block:42px 56px; }
+  h1,h2,h3,p { margin:0; }
+  h1 { font-size:clamp(34px,6vw,66px); line-height:1.02; font-weight:650; letter-spacing:-.065em; }
+  h2 { font-size:21px; letter-spacing:-.035em; font-weight:660; }
+  .hero { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+  .verified { background:#dcebd8; color:#21492f; font:600 12px var(--mono); border-radius:20px; padding:7px 12px; }
+  .verified::before { content:""; display:inline-block; width:7px; height:7px; background:#437f40; border-radius:50%; margin-right:7px; }
+  .sql { font:13px/1.6 var(--mono); color:var(--muted); margin-top:14px; overflow-wrap:anywhere; }
+  .stats { display:grid; grid-template-columns:1.65fr 1fr 1fr 1fr; gap:20px; border-block:1px solid var(--line); margin:28px 0; padding:19px 0; }
+  dt { font-size:12px; color:var(--muted); } dd { margin:4px 0 0; font:600 clamp(19px,3vw,30px) var(--mono); letter-spacing:-.06em; }
+  .panel { background:#fffef9; border:1px solid var(--line); border-radius:12px; padding:clamp(14px,3vw,26px); }
+  .panelhead,.controls,.legend { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+  .panelhead { justify-content:space-between; gap:10px; margin-bottom:19px; }
+  .time { font:12px var(--mono); color:var(--muted); }
+  .lanes { position:relative; } .lane { display:grid; grid-template-columns:88px minmax(0,1fr); align-items:center; gap:12px; margin:7px 0; }
+  .lane-label { font:12px var(--mono); color:var(--muted); }
+  .lane canvas { width:100%; height:24px; display:block; border-radius:3px; }
+  .axis { margin-left:100px; display:flex; justify-content:space-between; color:var(--muted); font:10px var(--mono); }
+  .legend { font-size:12px; color:var(--muted); gap:16px; margin:15px 0 22px; }
+  .legend span { display:inline-flex; align-items:center; gap:5px; }
+  .legend i { width:9px; height:9px; display:inline-block; border-radius:2px; }
+  .controls { border-top:1px solid var(--line); padding-top:16px; }
+  button,select { font-family:inherit; font-size:13px; font-weight:600; line-height:1.25; background:transparent; border:1px solid #a9b8ac; padding:7px 10px; border-radius:6px; color:var(--ink); cursor:pointer; }
+  button:hover,select:hover { background:#e9eee4; } button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible { outline:2px solid #367b67; outline-offset:3px; }
+  button:disabled { opacity:.4; cursor:default; }
+  #play { min-width:70px; background:#1d493c; color:white; border-color:#1d493c; }
+  input[type=range] { min-width:90px; flex:1 1 160px; accent-color:#26644c; cursor:pointer; }
+  .status { margin-top:13px; font:12px var(--mono); color:var(--muted); }
+  .lower { margin-top:18px; display:grid; grid-template-columns:1.15fr 1fr; gap:18px; align-items:start; }
+  .sequence { list-style:none; padding:0; margin:14px 0 0; } .sequence li { display:grid; grid-template-columns:75px 1fr; gap:12px; padding:9px 0; border-top:1px solid var(--line); font-size:14px; }
+  .sequence time { color:var(--muted); font:11px/1.8 var(--mono); } .sequence button { padding:0; border:0; text-align:left; font-weight:500; font-size:14px; }
+  .sequence button:hover { text-decoration:underline; background:transparent; }
+  .sequence button[aria-current=true] { color:var(--orange); font-weight:700; }
+  details { margin-top:16px; border-top:1px solid var(--line); padding-top:12px; }
+  summary { cursor:pointer; font-size:13px; font-weight:650; }
+  .body-copy { color:var(--muted); margin-top:10px; font-size:14px; line-height:1.5; }
+  .table-wrap { overflow:auto; max-height:260px; margin-top:10px; }
+  table { border-collapse:collapse; width:100%; font:11px/1.55 var(--mono); white-space:nowrap; }
+  th,td { padding:5px 6px; text-align:right; border-bottom:1px solid var(--line); } th { position:sticky; top:0; background:#fffef9; } th:first-child,td:first-child { text-align:left; }
+  @media(max-width:700px) { .lower { grid-template-columns:1fr; } .stats { grid-template-columns:1.2fr 1fr; row-gap:16px; } .lane { grid-template-columns:62px minmax(0,1fr); gap:7px; } .axis { margin-left:69px; } main { padding-top:25px; } .controls { gap:8px; } }
+</style>
+</head>
+<body>
+<header><div class="bar"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>BREAKWATER</div><a href="#results">Query results</a></div></header>
+<main>
+  <div class="hero"><h1>Query replay</h1><span class="verified">DuckDB matched</span></div>
+  <p class="sql" id="sql"></p>
+  <dl class="stats"><div><dt>Rows queried</dt><dd id="rows"></dd></div><div><dt>Row groups</dt><dd id="parts"></dd></div><div><dt>Workers requested</dt><dd id="workers"></dd></div><div><dt>Query time</dt><dd id="duration"></dd></div></dl>
+  <section class="panel" aria-labelledby="tl-title">
+    <div class="panelhead"><h2 id="tl-title">Execution timeline</h2><span class="time" id="clock"></span></div>
+    <div class="lanes" id="lanes" aria-label="Recorded assignments by worker"></div>
+    <div class="axis" aria-hidden="true"><span>0</span><span id="axis-mid"></span><span id="axis-end"></span></div>
+    <div class="legend"><span><i style="background:#4d8169"></i>Committed</span><span><i style="background:#c4532b"></i>Lost attempt</span><span><i style="background:#297b8b"></i>Retry</span></div>
+    <div class="controls"><button id="play" type="button">Play</button><input id="scrub" aria-label="Replay position" type="range" min="0" max="10000" value="10000"><select id="speed" aria-label="Playback speed"><option value="0.1">0.1×</option><option value="0.25" selected>0.25×</option><option value="1">1×</option><option value="4">4×</option></select><button id="jump" type="button">Jump to failure</button></div>
+    <p id="status" class="status"></p>
+  </section>
+  <div class="lower">
+    <section class="panel"><h2>Fault and recovery</h2><p id="fault" class="body-copy"></p><ol id="sequence" class="sequence"></ol></section>
+    <section class="panel" id="results"><h2>Result check</h2><p id="comparison" class="body-copy"></p><details><summary id="group-toggle">View grouped results</summary><div class="table-wrap"><table><thead><tr><th id="key-col">Group</th><th>Count</th><th>Sum</th></tr></thead><tbody id="values"></tbody></table></div></details></section>
+  </div>
+</main>
+<script id="run" type="application/json">__BREAKWATER_RUN__</script>
+<script>
+  const {summary,groups,events} = JSON.parse(document.getElementById("run").textContent);
+  const el = id => document.getElementById(id);
+  const integer = value => new Intl.NumberFormat("en").format(BigInt(value));
+  const fmt = us => us < 1e6 ? (us/1000).toFixed(1)+" ms" : (us/1e6).toFixed(2)+" s";
+  const end = Math.max(1,events.at(-1).elapsed_us), plan=summary.fault_plan;
+  const lanes=new Map(), active=new Map(), commits=[];
+  const text = (id,content) => { el(id).textContent=content; };
+  function label(name) { return '"'+name.replaceAll('"','""')+'"'; }
+  const input=summary.input.file.replaceAll("'","''");
+  text("sql","SELECT "+label(summary.query.group_by)+", COUNT(*), SUM("+label(summary.query.sum)+") FROM read_parquet('"+input+"') GROUP BY 1");
+  text("rows",integer(summary.input.rows)); text("parts",integer(summary.input.partitions)); text("workers",summary.query.workers); text("duration",fmt(end));
+  text("axis-mid",fmt(end/2)); text("axis-end",fmt(end));
+  for (const e of events) {
+    if (e.event==="worker_started") lanes.set(e.worker,{spans:[]});
+    if (e.event==="assigned") {
+      const span={start:e.elapsed_us,end:end,attempt:e.attempt};
+      lanes.get(e.worker).spans.push(span); active.set(e.worker,span);
+    }
+    if (e.event==="committed" || e.event==="worker_lost") {
+      const span=active.get(e.worker);
+      if(span){ span.end=e.elapsed_us; span.lost=e.event==="worker_lost"; active.delete(e.worker); }
+      if(e.event==="committed") commits.push(e.elapsed_us);
+    }
+  }
+  for(const [id,lane] of lanes){
+    const row=document.createElement("div"), name=document.createElement("span"), canvas=document.createElement("canvas");
+    row.className="lane"; name.className="lane-label"; name.textContent="Worker "+id;
+    canvas.setAttribute("role","img"); canvas.setAttribute("aria-label","Worker "+id+", "+lane.spans.length+" assigned attempts");
+    row.append(name,canvas); el("lanes").append(row); lane.canvas=canvas;
+  }
+  const fault=events.find(e=>e.event==="worker_killed");
+  if(fault){
+    text("fault","Seed "+plan.seed+" selected row group "+plan.partition+" after batch "+plan.after_batch+".");
+    const interesting=events.filter(e=>e.partition===plan.partition && ["worker_killed","requeued","assigned","committed"].includes(e.event) && !(e.event==="assigned" && e.attempt===1));
+    for(const e of interesting){
+      const li=document.createElement("li"), stamp=document.createElement("time"), button=document.createElement("button");
+      stamp.textContent=fmt(e.elapsed_us);
+      const labels={worker_killed:"Worker "+e.worker+" killed after "+integer(e.rows ?? 0)+" rows",requeued:"Row group returned to queue",assigned:"Attempt "+e.attempt+" assigned to worker "+e.worker,committed:"Retry committed on worker "+e.worker};
+      button.textContent=labels[e.event]; button.dataset.time=e.elapsed_us; button.addEventListener("click",()=>seek(e.elapsed_us)); li.append(stamp,button); el("sequence").append(li);
+    }
+  }else{ text("fault","This run completed without a worker failure."); el("jump").disabled=true; }
+  text("comparison","Breakwater and DuckDB "+summary.duckdb+" returned identical counts and sums for all "+integer(groups.length)+" groups.");
+  text("key-col",summary.query.group_by); text("group-toggle","View "+integer(groups.length)+" groups");
+  function populateTable(){
+    if(el("values").childElementCount) return;
+    const fragment=document.createDocumentFragment();
+    for(const g of groups){
+      const tr=document.createElement("tr");
+      for(const value of [g.key ?? "NULL",integer(g.count),g.sum===null?"NULL":integer(g.sum)]){
+        const td=document.createElement("td"); td.textContent=value; tr.append(td);
+      }
+      fragment.append(tr);
+    }
+    el("values").append(fragment);
+  }
+  document.querySelector("details").addEventListener("toggle",e=>{ if(e.target.open) populateTable(); });
+  let now=end, playing=false, frame, last;
+  function draw(){
+    for(const lane of lanes.values()){
+      const c=lane.canvas, width=c.clientWidth, height=c.clientHeight, scale=window.devicePixelRatio||1;
+      if(c.width!==Math.round(width*scale)||c.height!==Math.round(height*scale)){ c.width=Math.round(width*scale); c.height=Math.round(height*scale); }
+      const ctx=c.getContext("2d"); ctx.setTransform(scale,0,0,scale,0,0);
+      ctx.fillStyle="#eff2eb"; ctx.fillRect(0,0,width,height);
+      for(const s of lane.spans){
+        const x=s.start/end*width,w=(s.end-s.start)/end*width;
+        ctx.fillStyle="#d7dfd6"; ctx.fillRect(x,5,Math.max(1,w-.5),height-10);
+        if(s.start<=now){
+          ctx.fillStyle=s.lost?"#c4532b":s.attempt>1?"#297b8b":"#4d8169";
+          ctx.fillRect(x,5,Math.max(1,(Math.min(now,s.end)-s.start)/end*width-.5),height-10);
+        }
+      }
+      ctx.fillStyle="#173c31"; ctx.fillRect(Math.min(width-2,now/end*width),0,2,height);
+      if(fault && lane===lanes.get(fault.worker) && now>=fault.elapsed_us){
+        ctx.beginPath(); ctx.arc(Math.min(width-4,Math.max(4,fault.elapsed_us/end*width)),height/2,4,0,2*Math.PI);
+        ctx.fillStyle="#c4532b"; ctx.fill(); ctx.strokeStyle="#fffef9"; ctx.lineWidth=1.5; ctx.stroke();
+      }
+    }
+    let lo=0,hi=commits.length;
+    while(lo<hi){ const mid=(lo+hi)>>>1; if(commits[mid]<=now) lo=mid+1; else hi=mid; }
+    text("clock",fmt(now)+" / "+fmt(end)); text("status",integer(lo)+" of "+integer(summary.input.partitions)+" row groups committed");
+    el("scrub").value=Math.round(now/end*10000); el("scrub").setAttribute("aria-valuetext",fmt(now));
+    for(const button of el("sequence").querySelectorAll("button")) button.setAttribute("aria-current",String(Number(button.dataset.time)===now));
+  }
+  function pause(){ playing=false; cancelAnimationFrame(frame); text("play","Play"); }
+  function seek(us){ pause(); now=Math.max(0,Math.min(us,end)); draw(); }
+  function tick(stamp){
+    if(!playing) return;
+    now=Math.min(end,now+(stamp-last)*1000*Number(el("speed").value)); last=stamp; draw();
+    if(now===end) pause(); else frame=requestAnimationFrame(tick);
+  }
+  el("play").onclick=()=>{
+    if(playing){ pause(); return; }
+    if(now>=end) now=0;
+    playing=true; text("play","Pause"); last=performance.now(); frame=requestAnimationFrame(tick);
+  };
+  el("scrub").oninput=e=>seek(Number(e.target.value)/10000*end);
+  el("jump").onclick=()=>{ if(fault) seek(fault.elapsed_us); };
+  new ResizeObserver(draw).observe(el("lanes")); draw();
+</script>
+</body>
+</html>
