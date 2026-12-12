@@ -1,4 +1,6 @@
 import json
+import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -12,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / "target/release/breakwater"
 sys.path.insert(0, str(ROOT / "tools"))
 from reference import reference
+from restart_demo import verify_restart
 
 
 def command(*args, check=True):
@@ -88,19 +91,77 @@ class EngineTests(unittest.TestCase):
             db.table("t").write_parquet(str(path), compression="zstd")
         for key, value in [('group "name', "amount"), ("small", "small"), ("small", "amount")]:
             with self.subTest(key=key, value=value):
-                got = query(path, "--group-by", key, "--sum", value, "--fail-seed", 9)
+                checkpoint = self.root / f"wide-{key}-{value}.sqlite"
+                args = ["--group-by", key, "--sum", value, "--checkpoint", checkpoint]
+                got = query(path, *args, "--fail-seed", 9)
                 self.assertEqual(got["groups"], reference(path, key, value, 2)["groups"])
+                self.assertEqual(query(path, *args)["groups"], got["groups"])
 
     def test_empty_parquet_and_missing_columns(self):
         empty = self.root / "empty.parquet"
         command("generate", empty, "--rows", 0)
-        report = query(empty, "--fail-seed", 7)
+        checkpoint = self.root / "empty.checkpoint"
+        report = query(empty, "--checkpoint", checkpoint, "--fail-seed", 7)
         self.assertEqual(report["groups"], reference(empty, "region_id", "amount_cents", 1)["groups"])
         self.assertIsNone(report["fault_plan"])
+        self.assertEqual(query(empty, "--checkpoint", checkpoint)["stats"]["attempts"], 0)
         failed = command("query", empty, "--group-by", "absent", check=False)
         self.assertNotEqual(failed.returncode, 0)
         self.assertEqual(failed.stdout, "")
         self.assertIn("absent", failed.stderr)
+
+    def test_killed_coordinator_resumes_only_missing_partitions(self):
+        out = self.root / "restart"
+        out.mkdir()
+        data = out / "restart.parquet"
+        command("generate", data, "--rows", 1000000, "--row-group-size", 4096)
+        receipt = verify_restart(data, out, 12)
+        self.assertEqual(receipt["rows"], 1000000)
+        self.assertTrue(receipt["partition_sets_disjoint_and_complete"])
+
+    def test_checkpoint_ownership_identity_and_duplicate_results(self):
+        data = self.root / "identity.parquet"
+        shutil.copyfile(self.data, data)
+        checkpoint = self.root / "identity.sqlite"
+        first = query(data, "--checkpoint", checkpoint, "--fail-seed", 7, "--duplicate-results")
+        self.assertEqual(first["groups"], self.expected)
+        self.assertEqual(first["stats"]["ignored_results"], 9)
+        other_query = command("query", data, "--checkpoint", checkpoint, "--sum", "region_id", check=False)
+        self.assertIn("different input or query", other_query.stderr)
+        db = sqlite3.connect(checkpoint)
+        try:
+            db.execute("BEGIN EXCLUSIVE")
+            locked = command("query", data, "--checkpoint", checkpoint, check=False)
+            self.assertNotEqual(locked.returncode, 0)
+            self.assertIn("locked", locked.stderr)
+        finally:
+            db.close()
+        cached = query(data, "--checkpoint", checkpoint, "--workers", 1, "--fail-seed", 7)
+        self.assertEqual(cached["groups"], self.expected)
+        self.assertIsNone(cached["fault_plan"])
+        self.assertEqual(cached["stats"]["workers_started"], 0)
+        self.assertEqual(cached["stats"]["restored_partitions"], 9)
+        replacement = self.root / "replacement.parquet"
+        shutil.copyfile(self.data, replacement)
+        replacement.replace(data)
+        changed = command("query", data, "--checkpoint", checkpoint, check=False)
+        self.assertNotEqual(changed.returncode, 0)
+        self.assertIn("different input or query", changed.stderr)
+
+    def test_checkpoint_refuses_unrelated_database(self):
+        path = self.root / "unrelated.sqlite"
+        db = sqlite3.connect(path)
+        try:
+            db.execute("CREATE TABLE keep (value INTEGER)")
+            db.execute("INSERT INTO keep VALUES (21)")
+            db.commit()
+            failed = command("query", self.data, "--checkpoint", path, check=False)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("not a Breakwater checkpoint", failed.stderr)
+            self.assertEqual(db.execute("SELECT * FROM keep").fetchall(), [(21,)])
+            self.assertEqual(db.execute("SELECT name FROM sqlite_schema").fetchall(), [("keep",)])
+        finally:
+            db.close()
 
     def test_invalid_input_and_unsupported_types(self):
         invalid = self.root / "bad.parquet"

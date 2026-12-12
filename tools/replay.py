@@ -1,6 +1,7 @@
 """Render a self-contained replay from a verified demo directory."""
 
 import json
+from html import escape
 import sys
 from pathlib import Path
 
@@ -30,7 +31,8 @@ def render(directory):
     payload = json.dumps(data, ensure_ascii=True, separators=(",", ":")).replace("<", "\\u003c")
     template = Path(__file__).with_name("replay.html").read_text()
     output = directory / "replay.html"
-    output.write_text(template.replace("__BREAKWATER_RUN__", payload))
+    title = f"Breakwater | Replay a {summary['input']['rows']:,}-row Parquet query"
+    output.write_text(template.replace("__BREAKWATER_TITLE__", escape(title)).replace("__BREAKWATER_RUN__", payload))
     return output
 
 

@@ -1,0 +1,18 @@
+{
+  "verified_utc": "2026-12-12T22:38:33.745285+00:00",
+  "breakwater": "breakwater 0.2.0",
+  "duckdb": "1.5.6",
+  "workers": 3,
+  "input_sha256": "a76e9843feb6104682e4563a0593171e8941b621919e9470e99cddba3508be6d",
+  "rows": 100000000,
+  "groups": 65,
+  "partitions": 382,
+  "kill_threshold_commits": 96,
+  "coordinator_exit_status": -9,
+  "restored_partitions": 96,
+  "newly_scanned_partitions": 286,
+  "completed_checkpoint_scan_attempts": 0,
+  "partition_sets_disjoint_and_complete": true,
+  "all_groups_equal_to_duckdb": true,
+  "result_sha256": "4e3fe1b0adba0d58c40396cdda6e0eee38ed01eb4942e923d1a090ee7783af7f"
+}

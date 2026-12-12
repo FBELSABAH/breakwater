@@ -1,7 +1,8 @@
 use std::collections::VecDeque;
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 
+use crate::checkpoint::Checkpoint;
 use crate::protocol::Lease;
 use crate::query::{Aggregate, Groups, Row, into_rows};
 
@@ -22,6 +23,7 @@ pub struct Ledger {
     partitions: Vec<Partition>,
     queue: VecDeque<usize>,
     totals: Groups,
+    checkpoint: Option<Checkpoint>,
     pub committed: usize,
 }
 
@@ -38,8 +40,25 @@ impl Ledger {
                 .collect(),
             queue: (0..sizes.len()).collect(),
             totals: Groups::new(),
+            checkpoint: None,
             committed: 0,
         }
+    }
+
+    pub fn restore(&mut self, checkpoint: Checkpoint) -> Result<()> {
+        checkpoint.restore(|partition, rows| {
+            self.validate(partition, &rows)?;
+            self.apply(partition, rows);
+            Ok(())
+        })?;
+        self.queue
+            .retain(|&p| self.partitions[p].state == State::Pending);
+        self.checkpoint = Some(checkpoint);
+        Ok(())
+    }
+
+    pub fn is_pending(&self, partition: usize) -> bool {
+        self.partitions[partition].state == State::Pending
     }
 
     pub fn has_work(&self) -> bool {
@@ -83,23 +102,37 @@ impl Ledger {
         if !self.owns(worker, lease) {
             return Ok(None);
         }
-        let expected = self.partitions[lease.partition].rows;
+        let expected = self.validate(lease.partition, &rows)?;
+        if let Some(checkpoint) = &self.checkpoint {
+            checkpoint.save(lease.partition, &rows)?;
+        }
+        self.apply(lease.partition, rows);
+        Ok(Some(expected))
+    }
+
+    fn validate(&self, partition: usize, rows: &[Row]) -> Result<u64> {
+        let part = self
+            .partitions
+            .get(partition)
+            .context("partition outside Parquet input")?;
+        let expected = part.rows;
         let counted = rows.iter().try_fold(0u64, |n, r| n.checked_add(r.count));
         ensure!(
             counted == Some(expected),
-            "partition {} expected {expected} rows, received {counted:?}",
-            lease.partition
+            "partition {partition} expected {expected} rows, received {counted:?}"
         );
-        // Only this coordinator thread mutates the ledger. A valid lease crosses this point once.
+        Ok(expected)
+    }
+
+    fn apply(&mut self, partition: usize, rows: Vec<Row>) {
         for row in rows {
             self.totals.entry(row.key).or_default().merge(Aggregate {
                 count: row.count,
                 sum: row.sum,
             });
         }
-        self.partitions[lease.partition].state = State::Committed;
+        self.partitions[partition].state = State::Committed;
         self.committed += 1;
-        Ok(Some(expected))
     }
 
     pub fn finish(self) -> Result<Vec<Row>> {

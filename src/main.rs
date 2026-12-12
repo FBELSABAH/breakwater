@@ -1,3 +1,4 @@
+mod checkpoint;
 mod coordinator;
 mod fixture;
 mod ledger;
@@ -63,6 +64,9 @@ pub struct Query {
     /// Write a live JSON Lines trace to a new file.
     #[arg(long)]
     trace: Option<PathBuf>,
+    /// Save committed row groups and resume them after a coordinator restart.
+    #[arg(long)]
+    checkpoint: Option<PathBuf>,
 }
 
 fn main() -> Result<()> {

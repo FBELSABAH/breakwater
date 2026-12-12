@@ -3,7 +3,7 @@ ARGS ?=
 ROWS ?= 100000000
 TRIALS ?= 3
 
-.PHONY: build test demo benchmark
+.PHONY: build test demo benchmark restart-demo
 
 build:
 	cargo build --release --locked
@@ -24,3 +24,6 @@ demo: build .venv/.oracle-ready
 
 benchmark: build .venv/.oracle-ready
 	.venv/bin/python tools/demo.py --rows $(ROWS) --trials $(TRIALS) $(ARGS)
+
+restart-demo: build .venv/.oracle-ready
+	.venv/bin/python tools/restart_demo.py $(ARGS)

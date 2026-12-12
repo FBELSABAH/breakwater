@@ -5,6 +5,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
 
 use crate::Query;
+use crate::checkpoint::Checkpoint;
 use crate::fixture::mix;
 use crate::ledger::Ledger;
 use crate::pool::{Notice, Worker};
@@ -41,6 +42,7 @@ pub struct Stats {
     input_rows: u64,
     partitions: usize,
     committed_partitions: usize,
+    restored_partitions: usize,
     workers_started: usize,
     attempts: u64,
     retries: u64,
@@ -64,7 +66,18 @@ pub fn query<'a>(args: &'a Query, trace: &mut Trace) -> Result<Report<'a>> {
     let source = Source::open(&path, &args.group_by, &args.sum)?;
     let sizes = source.partitions()?;
     let n = sizes.len();
-    let pool_size = args.workers.get().min(n);
+    let mut ledger = Ledger::new(&sizes);
+    if let Some(checkpoint) = &args.checkpoint {
+        ledger.restore(Checkpoint::open(
+            checkpoint,
+            &path,
+            &source.identity,
+            &args.group_by,
+            &args.sum,
+            &sizes,
+        )?)?;
+    }
+    let pool_size = args.workers.get().min(n - ledger.committed);
     let input_rows = sizes
         .iter()
         .try_fold(0u64, |a, &b| a.checked_add(b))
@@ -72,11 +85,13 @@ pub fn query<'a>(args: &'a Query, trace: &mut Trace) -> Result<Report<'a>> {
     let mut stats = Stats {
         input_rows,
         partitions: n,
+        restored_partitions: ledger.committed,
         ..Stats::default()
     };
     let plan = args
         .fail_seed
-        .and_then(|seed| FaultPlan::choose(seed, &sizes));
+        .and_then(|seed| FaultPlan::choose(seed, &sizes))
+        .filter(|plan| ledger.is_pending(plan.partition));
     trace.event(
         "query_started",
         None,
@@ -84,6 +99,15 @@ pub fn query<'a>(args: &'a Query, trace: &mut Trace) -> Result<Report<'a>> {
         Some(input_rows),
         &format!("{n} partitions, {pool_size} workers"),
     )?;
+    if args.checkpoint.is_some() {
+        trace.event(
+            "checkpoint_restored",
+            None,
+            None,
+            None,
+            &format!("{} of {n} partitions", ledger.committed),
+        )?;
+    }
     if let Some(p) = plan {
         trace.event(
             "fault_planned",
@@ -103,7 +127,6 @@ pub fn query<'a>(args: &'a Query, trace: &mut Trace) -> Result<Report<'a>> {
     };
     let (tx, rx) = mpsc::channel();
     let mut pool = BTreeMap::<usize, Worker>::new();
-    let mut ledger = Ledger::new(&sizes);
 
     while ledger.committed < n || pool.values().any(|w| w.active.is_some()) {
         while pool.len() < pool_size && ledger.has_work() {
