@@ -19,7 +19,7 @@ On the billion-row fixture the killed process had scanned 196,608 rows of partit
 
 ## Run the demo
 
-Run the demo from the repository root.
+The [GitHub release](https://github.com/FBELSABAH/breakwater/releases/latest) includes the CLI for Apple Silicon and x86-64 Linux. Extract the archive and run `./breakwater --help`. To build from source and run the verified demo, start in the repository root.
 
 ```sh
 make demo

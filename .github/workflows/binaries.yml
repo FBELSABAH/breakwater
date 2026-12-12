@@ -1,0 +1,81 @@
+name: Package release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            platform: linux-x86_64
+            arch: x86_64
+          - runner: macos-15
+            platform: macos-arm64
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup override set 1.96.0
+          cargo build --release --locked
+          cargo test --release --locked
+      - name: Smoke test and package
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          test "v$(target/release/breakwater --version | cut -d' ' -f2)" = "$GITHUB_REF_NAME"
+          target/release/breakwater generate "$RUNNER_TEMP/sample.parquet" --rows 200000
+          target/release/breakwater query "$RUNNER_TEMP/sample.parquet" --fail-seed 42 --checkpoint "$RUNNER_TEMP/run.sqlite" > "$RUNNER_TEMP/first.json"
+          target/release/breakwater query "$RUNNER_TEMP/sample.parquet" --checkpoint "$RUNNER_TEMP/run.sqlite" > "$RUNNER_TEMP/reopened.json"
+          python3 - "$RUNNER_TEMP/first.json" "$RUNNER_TEMP/reopened.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          first, reopened = (json.loads(Path(p).read_text()) for p in sys.argv[1:])
+          assert first["stats"]["input_rows"] == 200000 and first["stats"]["retries"] == 1
+          assert reopened["groups"] == first["groups"] and reopened["stats"]["attempts"] == 0
+          PY
+          tar -czf "breakwater-$GITHUB_REF_NAME-$PLATFORM.tar.gz" -C target/release breakwater
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: '*.tar.gz'
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish checked binaries and checksums
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum *.tar.gz > SHA256SUMS
+          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          Download the Rust CLI for Apple Silicon or x86-64 Linux. Extract the archive and run `./breakwater --help`. Each archive contains one executable. Verify the download with SHA256SUMS.
+
+          In the recorded 100-million-row coordinator restart, the replacement restored 96 row groups and scanned the remaining 286. All 65 grouped results matched DuckDB.
+
+          [Open the billion-row worker-failure replay](https://fbelsabah.github.io/breakwater/) · [Inspect the restart receipt](https://github.com/FBELSABAH/breakwater/blob/main/benchmarks/restart/summary.json)
+          NOTES
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null; then
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "Breakwater $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+          if [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
+            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber *.tar.gz SHA256SUMS
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+          fi
