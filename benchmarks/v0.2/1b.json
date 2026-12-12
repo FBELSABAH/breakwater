@@ -1,0 +1,156 @@
+{
+  "verified_utc": "2026-12-12T22:57:17.636762+00:00",
+  "host": {
+    "os": "Darwin",
+    "architecture": "arm64",
+    "os_release": "24.6.0",
+    "logical_cpus": 10,
+    "physical_memory_bytes": 25769803776
+  },
+  "breakwater": "breakwater 0.2.0",
+  "binary_sha256": "e74af7dcc38a93dabf04c9db7e4580c82315ff3aa2403dcbaf3b598df3824b20",
+  "python": "3.12.13",
+  "psutil": "7.2.2",
+  "duckdb": "1.5.6",
+  "input": {
+    "file": "shipments.parquet",
+    "bytes": 9192451113,
+    "sha256": "56f052ebf0c2ac93edb2fd4b8f22e92a9f2e3d1f97cb7243e78332f9bfc5c556",
+    "generated": {
+      "seed": 42,
+      "row_group_size": 262144,
+      "rows": 1000000000
+    },
+    "rows": 1000000000,
+    "partitions": 3815
+  },
+  "query": {
+    "group_by": "region_id",
+    "sum": "amount_cents",
+    "workers": 3
+  },
+  "correctness": {
+    "all_groups_equal_to_duckdb": true,
+    "groups": 65,
+    "result_sha256": "46ec2ff9d3c8b94249deaa69f2afccdf78f1fbaea9322f91519f761df7e7cf9b"
+  },
+  "fault_plan": {
+    "seed": 42,
+    "partition": 2257,
+    "after_batch": 24
+  },
+  "metrics": {
+    "healthy": {
+      "median_engine_ms": 17858.573,
+      "min_engine_ms": 16923.956,
+      "max_engine_ms": 21769.738,
+      "median_wall_ms": 17875.545,
+      "max_sampled_rss_bytes": 127287296,
+      "trials": [
+        {
+          "wall_ms": 16937.082,
+          "sampled_peak_rss_bytes": 127287296,
+          "attempts": 3815,
+          "retries": 0,
+          "trial": 1,
+          "engine_ms": 16923.956
+        },
+        {
+          "wall_ms": 17875.545,
+          "sampled_peak_rss_bytes": 96468992,
+          "attempts": 3815,
+          "retries": 0,
+          "trial": 2,
+          "engine_ms": 17858.573
+        },
+        {
+          "wall_ms": 21785.547,
+          "sampled_peak_rss_bytes": 126205952,
+          "attempts": 3815,
+          "retries": 0,
+          "trial": 3,
+          "engine_ms": 21769.738
+        }
+      ]
+    },
+    "recovered": {
+      "median_engine_ms": 17396.376,
+      "min_engine_ms": 16039.292,
+      "max_engine_ms": 23649.202,
+      "median_wall_ms": 17413.168,
+      "max_sampled_rss_bytes": 131956736,
+      "trials": [
+        {
+          "wall_ms": 17413.168,
+          "sampled_peak_rss_bytes": 131956736,
+          "attempts": 3816,
+          "retries": 1,
+          "discarded_rows": 196608,
+          "kill_to_recommit_ms": 27.176,
+          "trial": 1,
+          "engine_ms": 17396.376
+        },
+        {
+          "wall_ms": 16057.772,
+          "sampled_peak_rss_bytes": 118161408,
+          "attempts": 3816,
+          "retries": 1,
+          "discarded_rows": 196608,
+          "kill_to_recommit_ms": 26.268,
+          "trial": 2,
+          "engine_ms": 16039.292
+        },
+        {
+          "wall_ms": 23666.294,
+          "sampled_peak_rss_bytes": 126124032,
+          "attempts": 3816,
+          "retries": 1,
+          "discarded_rows": 196608,
+          "kill_to_recommit_ms": 32.796,
+          "trial": 3,
+          "engine_ms": 23649.202
+        }
+      ]
+    },
+    "duckdb": {
+      "median_engine_ms": 8184.286,
+      "min_engine_ms": 6957.133,
+      "max_engine_ms": 8786.45,
+      "median_wall_ms": 8554.942,
+      "max_sampled_rss_bytes": 612368384,
+      "trials": [
+        {
+          "wall_ms": 8554.942,
+          "sampled_peak_rss_bytes": 599326720,
+          "trial": 1,
+          "engine_ms": 8184.286
+        },
+        {
+          "wall_ms": 7451.874,
+          "sampled_peak_rss_bytes": 546537472,
+          "trial": 2,
+          "engine_ms": 6957.133
+        },
+        {
+          "wall_ms": 9121.641,
+          "sampled_peak_rss_bytes": 612368384,
+          "trial": 3,
+          "engine_ms": 8786.45
+        }
+      ]
+    }
+  },
+  "median_paired_recovery_delta_ms": 472.42,
+  "method": {
+    "warm_up_each_engine": true,
+    "rotating_order": [
+      "healthy",
+      "recovered",
+      "duckdb"
+    ],
+    "rss_sample_interval_ms": 10,
+    "rss": "Sum of resident bytes across the coordinator and its known workers, or the DuckDB Python process. Sampling can miss spikes and shared pages can be counted multiple times.",
+    "engine_ms": "Breakwater includes worker lifecycle. DuckDB times SQL execution and fetching on an open connection. Wall times include process startup.",
+    "cache": "Input hashed before timing. OS page cache is warm."
+  }
+}

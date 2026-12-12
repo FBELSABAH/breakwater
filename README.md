@@ -8,7 +8,7 @@ Breakwater is a Rust query engine for one machine. It splits a Parquet file acro
 
 ## Measured on the M4 MacBook Air
 
-The public replays show the original v0.1 worker-failure benchmarks from November 24, 2026. Three concurrent workers read a warm file cache on a 24 GB machine. Every run returned the same 65 keys, counts and sums as DuckDB. Times are medians across trials. These runs used the in-memory ledger.
+The featured replay and table show the original v0.1 worker-failure benchmarks from November 24, 2026. Three concurrent workers read a warm file cache on a 24 GB machine. Every run returned the same 65 keys, counts and sums as DuckDB. Times are medians across trials. These runs used the in-memory ledger.
 
 | Synthetic events | Trials | Healthy query | Query with one worker killed | DuckDB SQL | Kill to retry commit |
 | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -16,6 +16,8 @@ The public replays show the original v0.1 worker-failure benchmarks from Novembe
 | 1,000,000,000 | 3 | 7.535 s | 7.494 s | 2.893 s | 13.75 ms |
 
 On the billion-row fixture the killed process had scanned 196,608 rows of partition 2,257. A new attempt read all 262,144 rows and committed them once. All 3,815 partitions contributed. The maximum sampled aggregate RSS in those three faulted runs was 103.2 MiB. The paired whole-query timing difference varied across runs. The median paired difference was +0.46 ms. [Billion-row measurements](benchmarks/1b/summary.json) · [100-million-row measurements](benchmarks/100m/summary.json)
+
+On December 12, 2026, v0.2 repeated all eight trials on the same inputs while the Mac was also running other workloads. The billion-row worker-failure median was 17.396 s, with 27.176 ms from kill to retry commit. Every grouped result matched DuckDB and the original result hash. [Replay the v0.2 billion-row run](https://fbelsabah.github.io/breakwater/benchmarks/v0.2/replay.html) · [v0.2 billion-row measurements](benchmarks/v0.2/1b.json) · [v0.2 100-million-row measurements](benchmarks/v0.2/100m.json)
 
 ## Run the demo
 
